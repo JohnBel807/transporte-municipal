@@ -109,7 +109,10 @@ export function RoutesListPage() {
             </button>
           ))}
         </div>
-
+        <button onClick={() => navigate('/admin/routes/new')}
+          className="px-3 py-1.5 text-sm text-teal-400 hover:text-white rounded-lg hover:bg-slate-800 transition">
+          + Crear ruta
+        </button>
         {/* Buscador */}
         <input
           className="w-full bg-slate-800 border border-slate-700 rounded-xl

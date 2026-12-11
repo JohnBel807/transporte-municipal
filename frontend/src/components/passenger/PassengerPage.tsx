@@ -846,4 +846,4 @@ export function PassengerPage() {
                  onChange={t => { setTab(t); if (t !== 'ajustes' && sheetSnap === 'peek') setSheetSnap('half') }} />
     </div>
   )
-}
+} 

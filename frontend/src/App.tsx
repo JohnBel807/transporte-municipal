@@ -15,6 +15,7 @@ import { PassengerPage }       from './components/passenger/PassengerPage'
 import { FareZonesPage }       from './components/admin/FareZonesPage'
 import { DocumentsPage }    from './components/admin/DocumentsPage'
 import { SupportInboxPage } from './components/admin/SupportInboxPage'
+import { AdminRouteCreatePage } from './components/admin/AdminRouteCreatePage'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 2, staleTime: 0 } },
@@ -52,7 +53,8 @@ export default function App() {
           <Route path="/documents" element={<RequireAuth><DocumentsPage /></RequireAuth>}/>
           <Route path="/support"   element={<RequireAuth><SupportInboxPage /></RequireAuth>}/>
           <Route path="/history"   element={<RequireAuth><TripHistoryPage /></RequireAuth>}/>
-
+          <Route path="/admin/routes/new" element={<RequireAuth><AdminRouteCreatePage /></RequireAuth>}/>
+          
           {/* Conductor */}
           <Route path="/conductor" element={<RequireAuth><DriverHomePage /></RequireAuth>}/>
           <Route path="/driver/routes/new" element={<RequireAuth><DriverRouteCreatePage /></RequireAuth>}/>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../services/apiClient'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -80,6 +80,27 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   )
 }
 
+// Reverse geocoding con Nominatim: convierte lat/lng en un nombre de lugar legible.
+async function reverseGeocode(lat: number, lng: number): Promise<string> {
+  try {
+    const r = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=es&zoom=17`,
+      { headers: { Accept: 'application/json' } },
+    )
+    if (!r.ok) return ''
+    const d = await r.json()
+    const a = d.address || {}
+    const main =
+      d.name || a.road || a.pedestrian || a.neighbourhood || a.suburb || a.hamlet || a.village || ''
+    const town = a.town || a.city || a.village || a.municipality || a.county || ''
+    const label = [main, town].filter(Boolean).join(', ')
+    if (label) return label
+    return (d.display_name as string | undefined)?.split(',').slice(0, 2).join(',').trim() || ''
+  } catch {
+    return ''
+  }
+}
+
 // Componente para capturar clics en el mapa Leaflet
 function MapClickHandler({ onSelectLocation }: { onSelectLocation: (lat: number, lng: number) => void }) {
   useMapEvents({
@@ -103,6 +124,7 @@ export function DriverRouteCreatePage() {
   const [selectedWpIdx, setSelectedWpIdx] = useState<number>(0)
   const [tplTab, setTplTab] = useState<'sugeridas' | 'mias' | 'compartidas'>('sugeridas')
   const [shareNew, setShareNew] = useState(false)
+  const [geocoding, setGeocoding] = useState(false)
 
   const { data: apiTemplates = [] } = useQuery<ApiTemplate[]>({
     queryKey: ['route-templates'],
@@ -150,18 +172,23 @@ export function DriverRouteCreatePage() {
     })
   }
 
-  // Cargar ubicación GPS actual en la Parada de Salida
+  // Cargar ubicación GPS actual en la Parada de Salida (y nombrarla sola)
   const handleUseCurrentLocation = (idx: number) => {
     if (!navigator.geolocation) {
       alert('Tu dispositivo no soporta GPS')
       return
     }
     navigator.geolocation.getCurrentPosition(
-      pos => {
-        setWaypoint(idx, 'latitude', Number(pos.coords.latitude.toFixed(6)))
-        setWaypoint(idx, 'longitude', Number(pos.coords.longitude.toFixed(6)))
+      async pos => {
+        const lat = Number(pos.coords.latitude.toFixed(6))
+        const lng = Number(pos.coords.longitude.toFixed(6))
+        setWaypoint(idx, 'latitude', lat)
+        setWaypoint(idx, 'longitude', lng)
+        setGeocoding(true)
+        const name = await reverseGeocode(lat, lng)
+        setGeocoding(false)
         if (!form.waypoints[idx].place_name) {
-          setWaypoint(idx, 'place_name', 'Mi ubicación actual')
+          setWaypoint(idx, 'place_name', name || 'Mi ubicación actual')
         }
       },
       err => {
@@ -171,10 +198,17 @@ export function DriverRouteCreatePage() {
     )
   }
 
-  // Asignar coordenadas al hacer clic en el mapa
-  const handleMapClick = (lat: number, lng: number) => {
-    setWaypoint(selectedWpIdx, 'latitude', Number(lat.toFixed(6)))
-    setWaypoint(selectedWpIdx, 'longitude', Number(lng.toFixed(6)))
+  // Al tocar el mapa: fija coordenadas de la parada seleccionada y rellena su nombre solo.
+  const handleMapClick = async (lat: number, lng: number) => {
+    const idx = selectedWpIdx
+    const rlat = Number(lat.toFixed(6))
+    const rlng = Number(lng.toFixed(6))
+    setWaypoint(idx, 'latitude', rlat)
+    setWaypoint(idx, 'longitude', rlng)
+    setGeocoding(true)
+    const name = await reverseGeocode(rlat, rlng)
+    setGeocoding(false)
+    if (name) setWaypoint(idx, 'place_name', name)
   }
 
   // Aplicar plantilla predefinida
@@ -242,6 +276,19 @@ export function DriverRouteCreatePage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    // Como ya no se escriben coordenadas, validamos que cada parada esté ubicada en el mapa.
+    const sinUbicar = form.waypoints.findIndex(w => !w.latitude || !w.longitude)
+    if (sinUbicar !== -1) {
+      alert(`Falta ubicar en el mapa la parada #${sinUbicar + 1}. Selecciónala y toca el mapa.`)
+      setSelectedWpIdx(sinUbicar)
+      return
+    }
+    const sinNombre = form.waypoints.findIndex(w => !w.place_name.trim())
+    if (sinNombre !== -1) {
+      alert(`Falta el nombre de la parada #${sinNombre + 1}.`)
+      setSelectedWpIdx(sinNombre)
+      return
+    }
     mutation.mutate({
       ...form,
       base_fare: Number(form.base_fare),
@@ -356,7 +403,7 @@ export function DriverRouteCreatePage() {
           {/* Información General */}
           <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
             <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Datos de la Ruta</h2>
-            
+
             <Field label="Nombre de la Ruta">
               <input
                 className={inputCls}
@@ -402,8 +449,9 @@ export function DriverRouteCreatePage() {
           <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                Mapa: Toca para ubicar "Parada #{selectedWpIdx + 1}"
+                Mapa: toca para ubicar "Parada #{selectedWpIdx + 1}"
               </h2>
+              {geocoding && <span className="text-[11px] text-teal-400">buscando nombre…</span>}
             </div>
 
             <div className="h-64 w-full rounded-xl overflow-hidden border border-slate-700 relative">
@@ -423,7 +471,7 @@ export function DriverRouteCreatePage() {
               </MapContainer>
             </div>
             <p className="text-[11px] text-slate-500">
-              * Selecciona una parada abajo y toca el mapa para asignar su ubicación exacta.
+              * Selecciona una parada abajo y toca el mapa: la ubicación y el nombre se completan solos. Puedes corregir el nombre si quieres.
             </p>
           </section>
 
@@ -444,6 +492,7 @@ export function DriverRouteCreatePage() {
               const isFirst = idx === 0
               const isLast = idx === form.waypoints.length - 1
               const isSelected = selectedWpIdx === idx
+              const ubicada = !!(wp.latitude && wp.longitude)
 
               return (
                 <div
@@ -481,28 +530,22 @@ export function DriverRouteCreatePage() {
                     />
                   </Field>
 
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field label="Latitud">
-                      <input
-                        className={inputCls}
-                        type="number"
-                        step="0.000001"
-                        required
-                        value={wp.latitude || ''}
-                        onChange={e => setWaypoint(idx, 'latitude', e.target.value)}
-                      />
-                    </Field>
-                    <Field label="Longitud">
-                      <input
-                        className={inputCls}
-                        type="number"
-                        step="0.000001"
-                        required
-                        value={wp.longitude || ''}
-                        onChange={e => setWaypoint(idx, 'longitude', e.target.value)}
-                      />
-                    </Field>
+                  {/* Ubicación: ya no se escribe, se toma del mapa */}
+                  <div
+                    className={`text-[11px] rounded-lg px-3 py-2 border ${
+                      ubicada
+                        ? 'text-slate-300 bg-slate-800/60 border-slate-700'
+                        : 'text-amber-400 bg-amber-500/10 border-amber-500/30'
+                    }`}
+                  >
+                    {ubicada
+                      ? `📍 ${wp.latitude.toFixed(5)}, ${wp.longitude.toFixed(5)}`
+                      : '📍 Sin ubicar — selecciona esta parada y toca el mapa'}
                   </div>
+
+                  {isSelected && (
+                    <p className="text-[11px] text-teal-400">Esta parada está seleccionada: toca el mapa de arriba para ubicarla.</p>
+                  )}
 
                   {isFirst && (
                     <button

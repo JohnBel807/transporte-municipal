@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from asyncpg import Pool
 import asyncpg
 from app.core.database import get_pool
-from app.core.dependencies import get_current_driver, DriverContext
+from app.core.dependencies import get_current_driver, get_current_admin, DriverContext
 from app.routers.passenger_auth_routes import optional_passenger_id
 from app.models.routes import (
     RouteCreate, RouteCreateResponse, WaypointResponse,
@@ -125,6 +125,90 @@ async def create_route_endpoint(
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc))
 
+# ── Crear ruta como ADMIN (asignada a un conductor) ──────────────────────────
+
+class AdminRouteCreate(RouteCreate):
+    driver_id: str   # drivers.id del conductor dueño de la ruta
+
+
+@router.post("/admin/create", response_model=RouteCreateResponse, status_code=201)
+async def admin_create_route_endpoint(
+    payload: AdminRouteCreate,
+    pool: Pool = Depends(get_pool),
+    admin=Depends(get_current_admin),
+) -> RouteCreateResponse:
+    try:
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                exists = await conn.fetchval(
+                    "SELECT 1 FROM drivers WHERE id = $1", payload.driver_id
+                )
+                if not exists:
+                    raise HTTPException(status_code=404, detail="Conductor no encontrado.")
+
+                route_row = await conn.fetchrow(
+                    """INSERT INTO colectivo_routes
+                       (driver_id, route_name, description, base_fare,
+                        estimated_duration_min, status, is_public)
+                       VALUES ($1,$2,$3,$4,$5,'pausada',$6)
+                       RETURNING id, route_name, status, is_public""",
+                    payload.driver_id, payload.route_name, payload.description,
+                    payload.base_fare, payload.estimated_duration_min, payload.is_public,
+                )
+                route_id = str(route_row["id"])
+                waypoint_data = sorted(payload.waypoints, key=lambda x: x.sequence_order)
+                waypoint_rows = await conn.fetch(
+                    """INSERT INTO route_waypoints
+                       (route_id, sequence_order, place_name, latitude, longitude,
+                        is_terminal, estimated_wait_min)
+                       SELECT d.rid, d.seq, d.name, d.lat, d.lng, d.terminal, d.wait
+                       FROM UNNEST($1::uuid[],$2::int[],$3::text[],$4::float[],
+                                   $5::float[],$6::bool[],$7::int[])
+                       AS d(rid, seq, name, lat, lng, terminal, wait)
+                       RETURNING id, sequence_order, place_name, latitude,
+                                 longitude, is_terminal, estimated_wait_min""",
+                    [route_id] * len(waypoint_data),
+                    [w.sequence_order for w in waypoint_data],
+                    [w.place_name     for w in waypoint_data],
+                    [w.latitude       for w in waypoint_data],
+                    [w.longitude      for w in waypoint_data],
+                    [w.is_terminal    for w in waypoint_data],
+                    [w.estimated_wait_min for w in waypoint_data],
+                )
+                await conn.execute(
+                    "SELECT rebuild_route_corridor($1, $2)",
+                    route_id, payload.tolerance_m,
+                )
+                corridor_exists = await conn.fetchval(
+                    "SELECT EXISTS(SELECT 1 FROM route_corridors WHERE route_id=$1)",
+                    route_id,
+                )
+                if not corridor_exists:
+                    raise RuntimeError("rebuild_route_corridor falló")
+
+        return RouteCreateResponse(
+            route_id=route_id,
+            route_name=route_row["route_name"],
+            status=route_row["status"],
+            is_public=route_row["is_public"],
+            waypoints=[WaypointResponse(
+                id=str(r["id"]),
+                sequence_order=r["sequence_order"],
+                place_name=r["place_name"],
+                latitude=float(r["latitude"]),
+                longitude=float(r["longitude"]),
+                is_terminal=r["is_terminal"],
+                estimated_wait_min=r["estimated_wait_min"],
+            ) for r in sorted(waypoint_rows, key=lambda r: r["sequence_order"])],
+            corridor_built=corridor_exists,
+            message="Ruta creada y asignada al conductor (en pausa). El conductor debe activarla.",
+        )
+    except asyncpg.UniqueViolationError:
+        raise HTTPException(status_code=409, detail="Ya existe una ruta con ese nombre.")
+    except asyncpg.ForeignKeyViolationError:
+        raise HTTPException(status_code=404, detail="Conductor no encontrado.")
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
 
 # ── Activar ruta ──────────────────────────────────────────────────────────────
 

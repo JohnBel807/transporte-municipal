@@ -70,7 +70,9 @@ function MapClickHandler({ onSelectLocation }: { onSelectLocation: (lat: number,
 }
 
 interface DriverRow {
-  id: string
+  id?: string
+  driver_id?: string
+  driverId?: string
   full_name?: string
   name?: string
   driver_type?: string
@@ -90,7 +92,13 @@ export function AdminRouteCreatePage() {
     queryKey: ['admin-drivers-for-route'],
     queryFn: async () => {
       const raw = (await api.get('/admin/drivers')).data
-      return Array.isArray(raw) ? raw : (raw?.drivers ?? [])
+      const list: DriverRow[] = Array.isArray(raw) ? raw : (raw?.drivers ?? [])
+      // El id del conductor puede venir como id / driver_id / driverId.
+      // Solo se aceptan ids con forma de UUID (evita mandar el texto de la opción).
+      const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+      return list
+        .map(d => ({ ...d, id: d.id ?? d.driver_id ?? d.driverId }))
+        .filter(d => typeof d.id === 'string' && uuidRe.test(d.id))
     },
   })
 

@@ -207,8 +207,17 @@ async def admin_create_route_endpoint(
         raise HTTPException(status_code=409, detail="Ya existe una ruta con ese nombre.")
     except asyncpg.ForeignKeyViolationError:
         raise HTTPException(status_code=404, detail="Conductor no encontrado.")
+    except HTTPException:
+        raise
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc))
+    except Exception as exc:  # DIAGNÓSTICO: muestra la causa real en la respuesta
+        import traceback
+        traceback.print_exc()   # queda también en los logs de Railway
+        raise HTTPException(
+            status_code=500,
+            detail=f"admin_create falló: {type(exc).__name__}: {exc}",
+        )
 
 # ── Activar ruta ──────────────────────────────────────────────────────────────
 

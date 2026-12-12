@@ -189,6 +189,7 @@ async def create_driver(
     pool:             Pool          = Depends(get_pool),
     admin:            DriverContext = Depends(get_current_admin),
 ) -> DriverCreateResponse:
+    body.email = body.email.strip().lower()
     password_hash = _bcrypt.hashpw(
         body.password.encode(), _bcrypt.gensalt()
     ).decode()
@@ -196,7 +197,7 @@ async def create_driver(
     async with pool.acquire() as conn:
         async with conn.transaction():
             existing = await conn.fetchval(
-                "SELECT id FROM users WHERE email=$1 OR phone=$2",
+                "SELECT id FROM users WHERE LOWER(email)=LOWER($1) OR phone=$2",
                 body.email, body.phone,
             )
             if existing:

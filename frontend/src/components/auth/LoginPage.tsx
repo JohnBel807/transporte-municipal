@@ -46,7 +46,7 @@ export function LoginPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    mutation.mutate({ email, password })
+    mutation.mutate({ email: email.trim().toLowerCase(), password })
   }
 
   return (
@@ -93,6 +93,9 @@ export function LoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 autoComplete="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 className="w-full bg-slate-800 border border-slate-700 rounded-xl
                            px-4 py-3 text-white placeholder-slate-500 text-sm
                            focus:outline-none focus:ring-2 focus:ring-teal-500

@@ -22,8 +22,8 @@ async def login_endpoint(
     import uuid as _uuid
     async with pool.acquire() as conn:
         user = await conn.fetchrow(
-            "SELECT id, password_hash, role, full_name, is_active FROM users WHERE email = $1",
-            body.email,
+            "SELECT id, password_hash, role, full_name, is_active FROM users WHERE LOWER(email) = LOWER($1)",
+            body.email.strip(),
         )
     if not user or not verify_password(body.password, user["password_hash"]):
         raise HTTPException(status_code=401, detail="Credenciales inválidas")

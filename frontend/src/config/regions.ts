@@ -38,7 +38,7 @@ export const REGIONS: Record<string, RegionConfig> = {
     zoom:    11,
     minZoom: 9,
     maxZoom: 17,
-    bounds:  [[5.45, -74.30], [6.15, -73.50]],
+    bounds:  [[5.45, -74.30], [6.80, -73.00]],   // incluye corredor Barbosa–San Gil
     tileUrl: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
   },
 

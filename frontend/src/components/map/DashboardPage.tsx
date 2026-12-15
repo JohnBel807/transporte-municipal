@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate }   from 'react-router-dom'
 import { useMutation }   from '@tanstack/react-query'
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
@@ -37,9 +37,18 @@ const makeIcon = (color: string, label: string) => L.divIcon({
 
 function FlyToSelected({ vehicle }: { vehicle: LiveVehicle | undefined }) {
   const map = useMap()
+  // Solo vuela cuando CAMBIA la ruta seleccionada, no en cada actualización
+  // de posición (si no, el mapa "se devuelve" cada vez que llegan datos nuevos).
+  const routeId = vehicle?.route_id
+  const latRef = useRef(vehicle?.lat)
+  const lngRef = useRef(vehicle?.lng)
+  latRef.current = vehicle?.lat
+  lngRef.current = vehicle?.lng
   useEffect(() => {
-    if (vehicle) map.flyTo([vehicle.lat, vehicle.lng], 14, { duration: 1 })
-  }, [vehicle, map])
+    if (routeId && latRef.current != null && lngRef.current != null) {
+      map.flyTo([latRef.current, lngRef.current], 14, { duration: 1 })
+    }
+  }, [routeId, map])
   return null
 }
 

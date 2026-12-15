@@ -28,7 +28,8 @@ class LocationUpdate(BaseModel):
 
 
 class PassengerUpdate(BaseModel):
-    action: str  # 'sube' o 'baja'
+    action: str                                  # 'sube' | 'baja' | 'set'
+    count:  int = Field(default=1, ge=0, le=60)  # cuántos (o total, si action='set')
 
 
 class MessageCreate(BaseModel):
@@ -600,16 +601,26 @@ async def update_passengers(
         current  = route["passengers_aboard"]
         capacity = route["capacity"]
 
+        n = body.count
         if body.action == "sube":
-            if current >= capacity:
+            if n < 1:
+                raise HTTPException(status_code=422, detail="Cantidad invalida")
+            if current + n > capacity:
                 raise HTTPException(status_code=422,
-                    detail=f"Vehiculo lleno ({capacity}/{capacity})")
-            new_count = current + 1
+                    detail=f"Vehiculo lleno: {current}+{n} supera la capacidad ({capacity})")
+            new_count = current + n
         elif body.action == "baja":
+            if n < 1:
+                raise HTTPException(status_code=422, detail="Cantidad invalida")
             if current <= 0:
                 raise HTTPException(status_code=422,
                     detail="No hay pasajeros registrados")
-            new_count = current - 1
+            new_count = max(0, current - n)      # nunca negativo
+        elif body.action == "set":
+            if n > capacity:
+                raise HTTPException(status_code=422,
+                    detail=f"Supera la capacidad ({capacity})")
+            new_count = n
         else:
             raise HTTPException(status_code=422, detail="Accion invalida")
 

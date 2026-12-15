@@ -5,6 +5,7 @@ import { api } from '../../services/apiClient'
 import { useAuthStore } from '../../store/authStore'
 import { useGPSTracking } from '../../hooks/useGPSTracking'
 import { VoiceControls } from './VoiceControls'
+import { VoiceCommandBox } from './VoiceCommandBox'
 import { speak, listenOnce, dictationSupported } from '../../hooks/useVoice'
 import { TaxiTripPanel } from './TaxiTripPanel'
 import { TaxiPendingRequests } from './TaxiPendingRequests'
@@ -431,6 +432,12 @@ export function DriverHomePage() {
                 >+</button>
               </div>
             </div>
+
+            {/* Comandos de voz: «subieron tres», «Veri, bajaron dos»… */}
+            <VoiceCommandBox
+              current={localPassengers ?? 0}
+              onCount={(n) => setLocalPassengers(n)}
+            />
 
             {/* Panel de reservas */}
             <div className="bg-slate-800/50 rounded-xl p-4 mb-3">

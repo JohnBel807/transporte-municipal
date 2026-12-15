@@ -57,7 +57,7 @@ api.interceptors.response.use(
     }
 
     isRefreshing = true
-    const { refreshToken, setAccessToken, logout } = useAuthStore.getState()
+    const { refreshToken, setTokens, logout } = useAuthStore.getState()
 
     try {
       const { data } = await axios.post(`${BASE_URL}/auth/refresh`, {
@@ -65,7 +65,9 @@ api.interceptors.response.use(
       })
 
       const newToken: string = data.access_token
-      setAccessToken(newToken)
+      // Importante: el backend devuelve un refresh token NUEVO y revoca el anterior.
+      // Si no se guarda, la siguiente renovación falla y se cierra la sesión.
+      setTokens(newToken, data.refresh_token)
 
       // Resolver todos los requests encolados
       pendingQueue.forEach(({ resolve }) => resolve(newToken))
@@ -77,8 +79,13 @@ api.interceptors.response.use(
     } catch (refreshError) {
       pendingQueue.forEach(({ reject }) => reject(refreshError))
       pendingQueue = []
-      logout()
-      window.location.href = '/login'
+      // Solo cerrar sesión si el servidor RECHAZÓ el refresh token (401/403).
+      // Sin señal / timeout / error 5xx (zonas rurales): conservar la sesión y reintentar luego.
+      const status = axios.isAxiosError(refreshError) ? refreshError.response?.status : undefined
+      if (status === 401 || status === 403) {
+        logout()
+        window.location.href = '/login'
+      }
       return Promise.reject(refreshError)
 
     } finally {

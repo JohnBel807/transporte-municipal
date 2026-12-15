@@ -24,7 +24,9 @@ export function LoginPage() {
   const navigate = useNavigate()
   const login    = useAuthStore((s) => s.login)
 
-  const [email,    setEmail]    = useState('')
+  const [email,    setEmail]    = useState(() => {
+    try { return localStorage.getItem('last_login_email') ?? '' } catch { return '' }
+  })
   const [password, setPassword] = useState('')
 
   const mutation = useMutation({
@@ -46,7 +48,9 @@ export function LoginPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    mutation.mutate({ email: email.trim().toLowerCase(), password })
+    const clean = email.trim().toLowerCase()
+    try { localStorage.setItem('last_login_email', clean) } catch {}   // solo el correo, nunca la contraseña
+    mutation.mutate({ email: clean, password })
   }
 
   return (
@@ -89,10 +93,13 @@ export function LoginPage() {
               </label>
               <input
                 type="email"
+                name="email"
+                id="login-email"
+                inputMode="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                autoComplete="email"
+                autoComplete="username"
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
@@ -110,6 +117,8 @@ export function LoginPage() {
               </label>
               <input
                 type="password"
+                name="password"
+                id="login-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required

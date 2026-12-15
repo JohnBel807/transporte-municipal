@@ -35,6 +35,8 @@ interface AuthState {
   login:  (tokens: { accessToken: string; refreshToken: string; user: AdminUser }) => void
   logout: () => void
   setAccessToken: (token: string) => void
+  /** El backend ROTA el refresh token en cada renovación: hay que guardar el nuevo. */
+  setTokens: (accessToken: string, refreshToken?: string) => void
 }
 
 // Rehidratar desde localStorage al cargar la pÃ¡gina
@@ -66,6 +68,17 @@ export const useAuthStore = create<AuthState>((set) => {
     logout: () => {
       localStorage.removeItem(SESSION_KEY)
       set({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false })
+    },
+
+    setTokens: (accessToken: string, refreshToken?: string) => {
+      const raw = localStorage.getItem(SESSION_KEY)
+      if (raw) {
+        const session = JSON.parse(raw)
+        session.accessToken = accessToken
+        if (refreshToken) session.refreshToken = refreshToken
+        localStorage.setItem(SESSION_KEY, JSON.stringify(session))
+      }
+      set((st) => ({ accessToken, refreshToken: refreshToken ?? st.refreshToken }))
     },
 
     setAccessToken: (token: string) => {

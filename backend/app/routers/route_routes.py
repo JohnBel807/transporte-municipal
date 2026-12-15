@@ -785,10 +785,11 @@ async def get_active_routes_public(
                    COALESCE(rw.place_name, 'Proxima parada') AS next_stop,
                    rls.eta_next_stop_sec AS eta_seconds,
                    CASE
-                       WHEN rls.updated_at > NOW() - INTERVAL '10s' THEN 'live'
-                       WHEN rls.updated_at > NOW() - INTERVAL '30s' THEN 'stale'
+                       WHEN rls.updated_at > NOW() - INTERVAL '25s' THEN 'live'
+                       WHEN rls.updated_at > NOW() - INTERVAL '120s' THEN 'stale'
                        ELSE 'offline'
                    END AS signal_status,
+                   EXTRACT(EPOCH FROM (NOW() - rls.updated_at))::INT AS seconds_since_update,
                    COALESCE(oz.name, 'Velez') AS province
                FROM route_live_state rls
                JOIN colectivo_routes cr ON cr.id = rls.route_id
@@ -800,7 +801,7 @@ async def get_active_routes_public(
                    AND rls.current_lat BETWEEN oz.min_lat AND oz.max_lat
                    AND rls.current_lng BETWEEN oz.min_lng AND oz.max_lng
                WHERE cr.status = 'activa'
-                 AND rls.updated_at > NOW() - INTERVAL '2 minutes'
+                 AND rls.updated_at > NOW() - INTERVAL '10 minutes'
                ORDER BY oz.name, cr.route_name""",
         )
     return [dict(r) for r in rows]

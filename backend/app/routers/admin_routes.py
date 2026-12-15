@@ -29,8 +29,8 @@ async def dashboard(pool: Pool = Depends(get_pool)) -> dict:
                    COALESCE(rw.place_name, 'Desconocida') AS next_stop,
                    COALESCE(rls.eta_next_stop_sec, 0) AS eta_seconds,
                    CASE
-                       WHEN rls.updated_at > NOW()-INTERVAL '10s' THEN 'live'
-                       WHEN rls.updated_at > NOW()-INTERVAL '30s' THEN 'stale'
+                       WHEN rls.updated_at > NOW()-INTERVAL '25s' THEN 'live'
+                       WHEN rls.updated_at > NOW()-INTERVAL '120s' THEN 'stale'
                        ELSE 'offline'
                    END AS signal_status,
                    COALESCE(oz.name, 'fuera de zona') AS province,

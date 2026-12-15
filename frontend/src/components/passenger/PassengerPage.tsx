@@ -468,6 +468,11 @@ export function PassengerPage() {
                     <b>{r.route_name}</b><br/>
                     {r.passengers_aboard}/{r.capacity} pas. · {r.speed_kmh} km/h<br/>
                     → {r.next_stop}
+                    {r.signal_status !== 'live' && (r as any).seconds_since_update != null && (
+                      <><br/><span style={{ color: '#b45309' }}>
+                        Última señal hace {Math.max(1, Math.round((r as any).seconds_since_update / 60))} min
+                      </span></>
+                    )}
                   </div>
                 </Popup>
               </Marker>
